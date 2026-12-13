@@ -39,6 +39,7 @@ android {
     packaging {
         jniLibs {
             excludes.add("META-INF/*")
+            pickFirsts.add("lib/arm64-v8a/libbass.so")  
             if (sampAsan) {
                 useLegacyPackaging = true   // wrap.sh должен распаковываться
             } else {
