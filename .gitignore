@@ -13,3 +13,13 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Не публиковать (правило 13.12.2026): документация, архивы, сборки
+/CLAUDE.md
+/ДОКУМЕНТАЦИЯ_KUZIA.txt
+/SAMP-Mobile.rar
+/.idea
+*.rar
+*.zip
+*.7z
+*.apk

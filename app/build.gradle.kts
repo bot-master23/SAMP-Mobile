@@ -18,7 +18,7 @@ android {
         applicationId = "com.gta.game"
         minSdk = 28
         targetSdk = 36
-        versionCode = 581
+        versionCode = 582
         versionName = "2.11"
 
         multiDexEnabled = true
@@ -42,11 +42,18 @@ android {
             if (sampAsan) {
                 useLegacyPackaging = true   // wrap.sh должен распаковываться
             } else {
-                excludes.add("libclang_rt.asan_*")
+                // В release не должно быть ASan-рантайма и wrap.sh — остатки
+                // диагностической сборки. libclang_rt.asan выровнен на 4 КБ,
+                // остальные .so — на 16 КБ (требование Android 15+/16).
+                // Старый шаблон libclang_rt.asan_* не совпадал с именем через дефис.
+                excludes.add("**/libclang_rt.asan*")
+                excludes.add("**/wrap.sh")
             }
         }
         resources {
             excludes.add("META-INF/*")
+            // wrap.sh лежит в src/main/resources/lib/… и нужен только ASan-сборке
+            if (!sampAsan) excludes.add("lib/**/wrap.sh")
         }
     }
 
