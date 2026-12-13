@@ -4782,9 +4782,134 @@ void InstallUrezHooks()
     *(char*)(g_libGTASA + 0x246D17+ 13) = 'x';
     *(char*)(g_libGTASA + 0x246D17 + 14) = 't';
 }
+// b584 (13.12.2026): защита RLEDecompress от битых/чужих данных texdb.
+// TextureDatabaseRuntime::LoadFullTexture берёт total/seg из заголовка записи
+// (TextureListing) и декодирует RLE без проверок: повтор src[1] (до 255 раз)
+// может записать до 255 сегментов ЗА буфер, рассчитанный из total/seg →
+// SIGSEGV в memcpy (стек: RLEDecompress ← LoadFullTexture ← UpdateStreaming,
+// старт CGame::Init2; лог игрока 13.12). Замена повторяет алгоритм движка,
+// но пишет только в пределах реально выделенного буфера:
+// ceil(total/seg)*seg, округлённое до 8 (ровно как в LoadFullTexture).
+// На корректных данных ни одна запись за этот буфер не выходит — поведение
+// не меняется; на битых данные обрезаются, в лог идёт [RLEGUARD].
+static int g_nRleGuardLog = 0;
+// b586 (13.12.2026): граница по ИСТОЧНИКУ. LoadFullTexture читает RLE-чанк
+// последним OS_FileRead (numBytes = chunkSize-4) и сразу зовёт RLEDecompress.
+// Ловим этот буфер в потоке: на планшете (лог b585) наш b584-гард сработал, но
+// упал в memcpy ЧТЕНИЯ — поток короче, чем требует заголовок записи (битая
+// запись/декодер; на другом устройстве переполнение попадало в отображённую
+// память и не падало). Плюс имя записи — из LoadFullTexture (entry name).
+static thread_local const unsigned char* g_rleSrcBuf = nullptr;
+static thread_local size_t g_rleSrcSize = 0;
+static thread_local const char* g_rleEntryName = nullptr;
+
+static int (*OS_FileRead_rle_orig)(void*, void*, int);
+static int OS_FileRead_rle_capture(void* file, void* buffer, int numBytes)
+{
+    const int r = OS_FileRead_rle_orig ? OS_FileRead_rle_orig(file, buffer, numBytes) : 0;
+    g_rleSrcBuf = (const unsigned char*)buffer;
+    g_rleSrcSize = (numBytes > 0) ? (size_t)numBytes : 0;
+    return r;
+}
+
+static unsigned int (*LoadFullTexture_rle_orig)(void*, unsigned int);
+static unsigned int LoadFullTexture_rle_hook(void* self, unsigned int index)
+{
+    const char* name = nullptr;
+    if (self)
+    {
+        char** entries = *(char***)((char*)self + 40);   // *(this + 5) — массив записей
+        if (entries)
+            name = *(const char**)((char*)entries + 31ull * index); // имя в +0, шаг 31
+    }
+    const char* const prev = g_rleEntryName;
+    g_rleEntryName = name;
+    const unsigned int r = LoadFullTexture_rle_orig
+            ? LoadFullTexture_rle_orig(self, index) : 0;
+    g_rleEntryName = prev;
+    return r;
+}
+
+static void RleGuardLog(const char* what, unsigned int total, unsigned int seg)
+{
+    if (g_nRleGuardLog >= 10) return;
+    ++g_nRleGuardLog;
+    Log("[RLEGUARD] %s: entry='%s' total=%u seg=%u — обрезано", what,
+        g_rleEntryName ? g_rleEntryName : "?", total, seg);
+}
+
+static void* RLEDecompress_guard(unsigned char* dest, unsigned int destSize,
+                                 const unsigned char* src, unsigned int segSize,
+                                 unsigned int marker)
+{
+    if (segSize == 0)
+        return dest;
+    const size_t seg = segSize;
+    const size_t total = destSize;
+    const size_t nSegs = (total + seg - 1) / seg;
+    unsigned char* const allocEnd = dest + ((nSegs * seg + 7u) & ~(size_t)7u);
+    unsigned char* const end = dest + total;
+    const unsigned char* const srcEnd =
+            (g_rleSrcSize && src == g_rleSrcBuf) ? (g_rleSrcBuf + g_rleSrcSize) : nullptr;
+    unsigned char* out = dest;
+    const unsigned char* s = src;
+    while (out < end)
+    {
+        if (srcEnd && s + 1 > srcEnd)
+        {
+            RleGuardLog("кончился источник", destSize, segSize);
+            return dest;
+        }
+        if (*s == marker)
+        {
+            unsigned int repeat = s[1];
+            while (repeat != 0)
+            {
+                if (out + seg > allocEnd)
+                {
+                    RleGuardLog("повтор RLE за буфер", destSize, segSize);
+                    return dest;
+                }
+                if (srcEnd && s + 2 + seg > srcEnd)
+                {
+                    RleGuardLog("кончился источник", destSize, segSize);
+                    return dest;
+                }
+                memcpy(out, s + 2, seg);
+                out += seg;
+                --repeat;
+            }
+            s += seg + 2;
+        }
+        else
+        {
+            if (out + seg > allocEnd)
+            {
+                RleGuardLog("сегмент за буфер", destSize, segSize);
+                return dest;
+            }
+            if (srcEnd && s + seg > srcEnd)
+            {
+                RleGuardLog("кончился источник", destSize, segSize);
+                return dest;
+            }
+            memcpy(out, s, seg);
+            out += seg;
+            s += seg;
+        }
+    }
+    return dest;
+}
+
 void InstallSpecialHooks()
 {
     InjectHooks();
+    // b584/b586: защита декодера текстур (см. выше) — ставится до загрузки игры.
+    CHook::Redirect("_Z13RLEDecompressPhjPKhjj", &RLEDecompress_guard);
+    CHook::InlineHook("_Z11OS_FileReadPvS_i", &OS_FileRead_rle_capture, &OS_FileRead_rle_orig);
+    CHook::InlineHook("_ZN22TextureDatabaseRuntime15LoadFullTextureEj",
+                      &LoadFullTexture_rle_hook, &LoadFullTexture_rle_orig);
+    Log("[RLEGUARD] b586: защита RLEDecompress + границы источника установлена");
 
    InstallUrezHooks();
 

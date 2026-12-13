@@ -545,7 +545,18 @@ bool ImGuiWrapper::createFontTexture()
 
 	RwInt32 w, h, d, flags;
 	RwImageFindRasterFormat(font_img, rwRASTERTYPETEXTURE, &w, &h, &d, &flags);
-	m_fontRaster = RwRasterCreate(w, h, d, flags);
+	// b583 (13.12.2026): движок режет текстуры до 2048×2048 —
+	// _rwOpenGLGetMaxSupportedTextureSize() в libGame возвращает константу 2048,
+	// а _rwOpenGLImageFindRasterFormat округляет размеры вниз до степени двойки.
+	// Атлас шрифта с арабским (b581) вырастает до 2048×4096, а
+	// RwRasterSetFromImage копирует по РАЗМЕРАМ ИЗОБРАЖЕНИЯ: растр 2048×2048 и
+	// запись уходит за его буфер на 16 МБ — SIGSEGV на странице за буфером
+	// (fault 0x…000, краш в _rwOpenGLRasterSetImage при старте, до первого кадра).
+	// RwRasterCreate размеры НЕ режет — создаём растр по реальным размерам
+	// атласа; для атласов ≤2048×2048 результат прежний.
+	Log("Font atlas %dx%d, engine raster %dx%d (d=%d flags=0x%X)",
+	    width, height, w, h, d, flags);
+	m_fontRaster = RwRasterCreate(width, height, d, flags);
 	if (m_fontRaster == nullptr)
 	{
 		Log::addParameter("font raster pointer", m_fontRaster);

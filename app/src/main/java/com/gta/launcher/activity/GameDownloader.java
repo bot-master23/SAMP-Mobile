@@ -12,10 +12,12 @@ import org.json.JSONObject;
 
 import java.io.BufferedInputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -48,6 +50,7 @@ public class GameDownloader {
         public String name;
         public String path;
         public long bytes;
+        public String md5;   // b587: md5 содержимого из манифеста (может отсутствовать)
         public String gpu;
     }
 
@@ -137,6 +140,7 @@ public class GameDownloader {
             f.name = o.getString("name");
             f.path = o.optString("path", "");
             f.gpu = o.optString("gpu", "");
+            f.md5 = o.optString("md5", "");   // b587
             JSONArray b = o.getJSONArray("bytes");
             f.bytes = (b != null && b.length() > 0) ? b.optLong(0, -1) : -1;
             m.files.add(f);
@@ -165,6 +169,41 @@ public class GameDownloader {
             need.add(f);
         }
         return need;
+    }
+
+    /** b587: файлы выбранного GPU-варианта, у которых размер совпал, а СОДЕРЖИМОЕ
+     *  (md5 из манифеста) — нет. Отсутствующие и с другим размером не попадают
+     *  сюда — их видит missingFiles. Файлы игрока (filesContinue) не сверяем.
+     *  Вызывать НЕ из UI-потока: читает весь кеш (~1.2 ГБ). */
+    public static List<CacheFile> mismatchedContent(Manifest m, String baseDir, String gpuVariant) {
+        List<CacheFile> bad = new ArrayList<>();
+        for (CacheFile f : m.files) {
+            if (!f.gpu.isEmpty() && !f.gpu.equals(gpuVariant)) continue;
+            if (f.md5 == null || f.md5.isEmpty()) continue;
+            if (m.continueNames.contains(f.name)) continue;
+            File dest = new File(baseDir, f.path + File.separator + f.name);
+            if (!dest.isFile()) continue;
+            if (f.bytes > 0 && dest.length() != f.bytes) continue;
+            String actual = md5OfFile(dest);
+            if (actual != null && !actual.equalsIgnoreCase(f.md5)) bad.add(f);
+        }
+        return bad;
+    }
+
+    private static String md5OfFile(File f) {
+        try (InputStream in = new BufferedInputStream(new FileInputStream(f), 64 * 1024)) {
+            MessageDigest md = MessageDigest.getInstance("MD5");
+            byte[] buf = new byte[64 * 1024];
+            int n;
+            while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+            byte[] d = md.digest();
+            StringBuilder sb = new StringBuilder(32);
+            for (byte b : d) sb.append(String.format("%02x", b));
+            return sb.toString();
+        } catch (Exception e) {
+            Log.e(TAG, "md5 " + f.getName() + ": " + e.getMessage());
+            return null;
+        }
     }
 
     // ---------- синхронизация (в фоне) ----------

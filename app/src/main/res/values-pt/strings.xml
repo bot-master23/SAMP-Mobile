@@ -83,6 +83,7 @@
     <string name="check_missing_after_archive">Faltam %1$d arquivos — você pode baixá-los</string>
     <string name="check_close">Fechar</string>
     <string name="check_done">Pronto — arquivos no lugar</string>
+    <string name="check_hash_mismatch">%1$d arquivos diferem da distribuição (%2$s) — reinstale o cache</string>
     <string name="check_error">Erro de download: %1$s</string>
     <string name="check_archive_missing">Arquivo não encontrado — tente baixar novamente</string>
     <string name="clear_cache_busy">Aguarde o download terminar</string>

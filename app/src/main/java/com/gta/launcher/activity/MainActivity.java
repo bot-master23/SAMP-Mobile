@@ -276,12 +276,10 @@ public class MainActivity extends AppCompatActivity {
 
     // ==================== система загрузки кеша ====================
 
-    /** Adreno -> dxt(A), Mali -> etc(M), остальное -> pvr(PT) */
+    /** b585: вариант texdb по GL-расширениям — точно как выбирает движок.
+     *  См. com.gta.launcher.util.GpuVariant (PVRTC→PT, S3TC/ATC→A, иначе M). */
     private String detectGpuVariant() {
-        String hw = Build.HARDWARE != null ? Build.HARDWARE.toLowerCase() : "";
-        if (hw.contains("qcom") || hw.contains("msm")) return "A";
-        if (hw.contains("mt") || hw.contains("exynos") || hw.contains("kirin") || hw.contains("samsung")) return "M";
-        return "PT";
+        return com.gta.launcher.util.GpuVariant.detect();
     }
 
     private void setDownloadText(String s) {

@@ -83,6 +83,7 @@
     <string name="check_missing_after_archive">Не хватает %1$d файлов — можно докачать</string>
     <string name="check_close">Закрыть</string>
     <string name="check_done">Готово — файлы на месте</string>
+    <string name="check_hash_mismatch">Содержимое %1$d файлов не совпадает с раздачей (%2$s) — переустановите кеш</string>
     <string name="check_error">Ошибка загрузки: %1$s</string>
     <string name="check_archive_missing">Архив не найден — попробуйте скачать ещё раз</string>
     <string name="clear_cache_busy">Дождитесь окончания загрузки</string>

@@ -18,7 +18,7 @@ android {
         applicationId = "com.gta.game"
         minSdk = 28
         targetSdk = 36
-        versionCode = 582
+        versionCode = 587
         versionName = "2.11"
 
         multiDexEnabled = true

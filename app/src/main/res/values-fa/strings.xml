@@ -83,6 +83,7 @@
     <string name="check_missing_after_archive">%1$d فایل جا افتاده — می‌توانید دانلود کنید</string>
     <string name="check_close">بستن</string>
     <string name="check_done">انجام شد — فایل‌ها سر جایشان هستند</string>
+    <string name="check_hash_mismatch">محتوای %1$d فایل با توزیع مطابقت ندارد (%2$s) — کش را دوباره نصب کنید</string>
     <string name="check_error">خطای دانلود: %1$s</string>
     <string name="check_archive_missing">آرشیو پیدا نشد — دوباره دانلود کنید</string>
     <string name="clear_cache_busy">منتظر بمانید تا دانلود تمام شود</string>

@@ -551,14 +551,44 @@ public class SettingsActivity extends AppCompatActivity {
             final GameDownloader.Manifest m = manifest;
             final List<GameDownloader.CacheFile> missing = need;
 
+            // b587: если по размерам всё на месте — сверяем СОДЕРЖИМОЕ (md5) с раздачей.
+            // Ловит «чужой/старый» кеш с теми же размерами, который иначе проходит.
+            int badHashes = 0;
+            String badSample = "";
+            if (!down && need != null && need.isEmpty() && manifest != null) {
+                try {
+                    List<GameDownloader.CacheFile> bad = GameDownloader.mismatchedContent(
+                            manifest, MainActivity.GAME_DIR, detectGpuVariant());
+                    badHashes = bad.size();
+                    if (badHashes > 0) {
+                        StringBuilder sb = new StringBuilder();
+                        for (int i = 0; i < bad.size() && i < 3; i++) {
+                            if (sb.length() > 0) sb.append(", ");
+                            sb.append(bad.get(i).name);
+                        }
+                        badSample = sb.toString();
+                        Log.w("SettingsActivity", "hash mismatch: " + badHashes + " (" + badSample + ")");
+                    }
+                } catch (Exception e) {
+                    Log.e("SettingsActivity", "check content: " + e.getMessage(), e);
+                }
+            }
+            final int hashBad = badHashes;
+            final String hashSample = badSample;
+
             runOnUiThread(() -> {
                 if (!dialog.isShowing()) return;
                 if (down) {
                     status.setText(R.string.check_server_down);
                     downloadBtn.setVisibility(View.GONE);
-                } else if (filesCount == 0) {
+                } else if (filesCount == 0 && hashBad == 0) {
                     status.setText(R.string.check_all_ok);
                     downloadBtn.setVisibility(View.GONE);
+                } else if (filesCount == 0) {
+                    // размеры совпали, содержимое — нет: лечится переустановкой кеша
+                    status.setText(getString(R.string.check_hash_mismatch, hashBad, hashSample));
+                    downloadBtn.setVisibility(View.VISIBLE);
+                    downloadBtn.setOnClickListener(v -> startArchiveInstall(dialog, status, bar, downloadBtn));
                 } else {
                     status.setText(getString(R.string.check_missing, filesCount, totalMb));
                     downloadBtn.setVisibility(View.VISIBLE);
@@ -806,14 +836,9 @@ public class SettingsActivity extends AppCompatActivity {
         }
     }
 
-    /** Adreno -> dxt(A), Mali -> etc(M), остальное -> pvr(PT). */
+    /** b585: вариант texdb по GL-расширениям — точно как выбирает движок. */
     private String detectGpuVariant() {
-        String hw = android.os.Build.HARDWARE != null
-                ? android.os.Build.HARDWARE.toLowerCase() : "";
-        if (hw.contains("qcom") || hw.contains("msm")) return "A";
-        if (hw.contains("mt") || hw.contains("exynos") || hw.contains("kirin")
-                || hw.contains("samsung")) return "M";
-        return "PT";
+        return com.gta.launcher.util.GpuVariant.detect();
     }
 
     // ==================== Каркас ====================

@@ -83,6 +83,7 @@
     <string name="check_missing_after_archive">ينقص %1$d ملفًا — يمكنك تنزيلها</string>
     <string name="check_close">إغلاق</string>
     <string name="check_done">تم — الملفات موجودة</string>
+    <string name="check_hash_mismatch">محتوى %1$d ملفات لا يطابق التوزيع (%2$s) — أعد تثبيت ذاكرة التخزين المؤقت</string>
     <string name="check_error">خطأ في التنزيل: %1$s</string>
     <string name="check_archive_missing">الأرشيف غير موجود — حاول التنزيل مجددًا</string>
     <string name="clear_cache_busy">انتظر حتى ينتهي التنزيل</string>
